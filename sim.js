@@ -3,8 +3,8 @@ const rectDist = (px, py, b) => { const s = b.size, dx = Math.max(b.x - px, 0, p
 const isDef = t => !!BUILD[t].dmg;
 
 class Battle {
-  constructor(list, { mult = 1, time = 180, def = 1 } = {}) {
-    this.b = list.map((o, i) => { const d = BUILD[o.type], hp = d.hp[o.lv - 1] ?? d.hp[0]; return { ...o, id: i, size: d.size, hp, max: hp, cd: Math.random() * .5, aim: 0 }; });
+  constructor(list, { mult = 1, time = 180, def = 1, hpX = 1 } = {}) {
+    this.b = list.map((o, i) => { const d = BUILD[o.type], hp = (d.hp[o.lv - 1] ?? d.hp[0]) * hpX; return { ...o, id: i, size: d.size, hp, max: hp, cd: Math.random() * .5, aim: 0 }; });
     this.u = []; this.shots = []; this.fx = []; this.t = 0; this.time = time; this.mult = mult; this.def = def; this.over = false; this.ver = 0;
     this.scored = this.b.filter(b => b.type != 'wall' && !BUILD[b.type].deco);
     this.grid = new Int16Array(N * N).fill(-1);
@@ -12,9 +12,9 @@ class Battle {
   }
   mark(b, v) { for (let i = 0; i < b.size; i++) for (let j = 0; j < b.size; j++) this.grid[(b.y + j) * N + b.x + i] = v; }
   canDrop(x, y) { return x >= 0 && y >= 0 && x < N && y < N && !this.b.some(b => b.hp > 0 && rectDist(x, y, b) < 1.6); }
-  drop(type, x, y) {
-    const d = TROOP[type], m = this.mult;
-    this.u.push({ type, d, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, cd: .3, z: d.fly ? 1 : 0, face: 1, walk: Math.random() * 6, hit: 9, tgt: null, path: null, ver: -1, ox: (Math.random() - .5) * .5, oy: (Math.random() - .5) * .5 });
+  drop(type, x, y, m = this.mult) {
+    const d = TROOP[type];
+    this.u.push({ type, d, x, y, hp: d.hp * m, max: d.hp * m, dmg: d.dmg * m, cd: .3, z: d.fly ? 1 : 0, face: 1, walk: Math.random() * 6, hit: 9, tgt: null, path: null, sk: 2, ver: -1, ox: (Math.random() - .5) * .5, oy: (Math.random() - .5) * .5 });
   }
   get pct() { const s = this.scored; return Math.floor(100 * s.filter(b => b.hp <= 0).length / s.length); }
   get hallDown() { return this.b.some(b => b.type == 'hall' && b.hp <= 0); }
@@ -51,6 +51,16 @@ class Battle {
     const path = []; for (let i = end; i >= 0 && i != s; i = from[i]) path.push(i);
     return path.reverse();
   }
+  // 英雄技能
+  skill(u) {
+    if (u.hp <= 0 || u.sk > 0) return false; u.sk = SKILL_CD; u.hit = 0; const live = this.b.filter(b => b.hp > 0 && b.type != 'wall' && !BUILD[b.type].deco).sort((a, b) => rectDist(u.x, u.y, a) - rectDist(u.x, u.y, b)), mid = b => [b.x + b.size / 2, b.y + b.size / 2], zap = (k, x, y) => this.fx.push({ k: 'skill', id: k, x, y });
+    if (u.type == '$ren') { zap('fire', u.x, u.y); for (const b of this.b) if (b.hp > 0 && rectDist(u.x, u.y, b) < 2.8) this.hurtB(b, u.dmg * 7); }
+    if (u.type == '$eve') { zap('ring', u.x, u.y); for (const b of live) if (isDef(b.type) && rectDist(u.x, u.y, b) < 8) { b.stun = 5; zap('ice', ...mid(b)); } }
+    if (u.type == '$gain') for (const o of this.u) if (o.hp > 0) { o.hp = Math.min(o.max, o.hp + o.max * .45); zap('heal', o.x, o.y); }
+    if (u.type == '$yu') { const b = live.find(b => isDef(b.type)) || live[0]; if (b) { zap('smoke', u.x, u.y); u.x = Math.min(N - .5, b.x + b.size + .4); u.y = b.y + b.size / 2; u.tgt = b; u.path = u.block = null; zap('slash', ...mid(b)); this.hurtB(b, u.dmg * 11); } }
+    if (u.type == '$balu') for (const b of live.slice(0, 5)) { zap('bolt', ...mid(b)); this.hurtB(b, u.dmg * 5); }
+    return true;
+  }
   hurtB(b, n) {
     if (b.hp <= 0) return; b.hp -= n; b.shake = .2;
     if (b.hp <= 0) { b.hp = 0; this.mark(b, -1); this.ver++; this.fx.push({ k: b.type == 'wall' ? 'crack' : 'boom', x: b.x + b.size / 2, y: b.y + b.size / 2, size: b.size, b }); }
@@ -64,7 +74,7 @@ class Battle {
   step(dt) {
     if (this.over) return; this.t += dt;
     for (const u of this.u) {
-      if (u.hp <= 0) continue; u.cd -= dt; u.hit += dt; u.hurt = Math.max(0, (u.hurt || 0) - dt);
+      if (u.hp <= 0) continue; u.cd -= dt; u.sk -= dt; u.hit += dt; u.hurt = Math.max(0, (u.hurt || 0) - dt);
       if (!u.tgt || u.tgt.hp <= 0) { u.tgt = this.pick(u); u.path = null; }
       if (!u.tgt) continue;
       let foe = u.block?.hp > 0 ? u.block : u.tgt; u.moving = false;
@@ -95,7 +105,7 @@ class Battle {
       u.x += dx / l * v; u.y += dy / l * v; if (Math.abs(dx - dy) > .05) u.face = dx - dy > 0 ? 1 : -1;
     }
     for (const b of this.b) {
-      b.shake = Math.max(0, (b.shake || 0) - dt); const d = BUILD[b.type]; if (b.hp <= 0 || !d.dmg) continue;
+      b.shake = Math.max(0, (b.shake || 0) - dt); const d = BUILD[b.type]; if (b.stun > 0) { b.stun -= dt; continue; } if (b.hp <= 0 || !d.dmg) continue;
       b.cd -= dt; b.kick = Math.max(0, (b.kick || 0) - dt); if (b.cd > 0) continue;
       const cx = b.x + b.size / 2, cy = b.y + b.size / 2; let best = null, bd = 1e9;
       for (const u of this.u) { if (u.hp <= 0 || (u.d.fly && b.type != 'tower')) continue; const l = Math.hypot(u.x - cx, u.y - cy); if (l <= d.range && l >= (d.min || 0) && l < bd) { bd = l; best = u; } }
