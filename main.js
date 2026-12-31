@@ -302,7 +302,7 @@ const ACT = {
   tr: k => { if (level('barracks') < TROOP[k].need) { toast(`练兵帐 ${TROOP[k].need} 级解锁`); return sfx.no(); } train(k); modalTick?.(); }, go: i => startAttack(+i), pick: k => { war.pick = k; dock(); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const [a, v] = b.dataset.a.split(':'); if (!['up', 'tr', 'okPlace', 'refill'].includes(a)) sfx.tap(); ACT[a](v); topBar(); });
-const intro = () => openModal('', `<div class="manga"><div>${ic('b:hall:1', 170)}${ic('u:smith:happy', 84)}<p class="say">团子部落的每一天，都香喷喷、软乎乎。</p></div><div class="p2">${ic('u:ogre', 130)}<p class="say">点心和颜色，统统归我墨墨怪！</p></div><div class="p3">${ic('u:sword:angry', 125)}<p class="say">抄起竹剑，把它们抢回来！</p></div></div><div class="row"><button class="r" style="font-size:24px" data-a="start">建设我的部落</button></div>`);
+const intro = () => openModal('', `<div class="manga"><div>${ic('b:hall:1', 170)}${ic('u:smith:happy', 84)}<p class="say">我们部落的每一天，都香喷喷、软乎乎。</p></div><div class="p2">${ic('u:ogre', 130)}<p class="say">点心和颜色，统统归我墨墨怪！</p></div><div class="p3">${ic('u:sword:angry', 125)}<p class="say">抄起竹剑，把它们抢回来！</p></div></div><div class="row"><button class="r" style="font-size:24px" data-a="start">建设我的部落</button></div>`);
 
 // ---------- 触控 ----------
 const ptr = new Map(); let g = null;
